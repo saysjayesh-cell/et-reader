@@ -139,8 +139,12 @@ if(!candidates.length)candidates=lines.filter(x=>x.size>=mid*.85&&x.text.length>
 const groups=[];for(const h of candidates){const near=groups.find(g=>Math.abs(g.x-h.x)<Math.max(28,viewport.width*.045)&&g.lastY-h.y>=-2&&g.lastY-h.y<Math.max(36,h.size*1.8)&&Math.abs(g.size-h.size)<h.size*.55);if(near){near.lines.push(h);near.lastY=h.y;near.size=Math.max(near.size,h.size)}else groups.push({x:h.x,lastY:h.y,size:h.size,lines:[h]});}
 for(const g of groups){const title=g.lines.sort((a,b)=>b.y-a.y).map(x=>x.text).join(' ').replace(/\s+/g,' ').trim();const key=title.toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,75);if(key.length<6||seen.has(key))continue;seen.add(key);
 const topY=Math.max(...g.lines.map(x=>x.y));const bottomY=Math.min(...g.lines.map(x=>x.y));const columnWidth=Math.max(155,viewport.width*.34);
-const body=lines.filter(x=>x.y<bottomY-2&&x.y>topY-440&&x.x>=g.x-24&&x.x<g.x+columnWidth&&x.size<g.size*1.15&&x.text.length>22&&!candidates.includes(x)).sort((a,b)=>b.y-a.y);
-const passage=body.map(x=>x.text).join(' ').replace(/\s+/g,' ').trim().slice(0,3000);
+// Bound the article by the next likely headline in the same newspaper column; avoid the old fixed 440px window.
+const nextHeadline=candidates.filter(h=>h.y<bottomY-4&&Math.abs(h.x-g.x)<Math.max(35,viewport.width*.05)).sort((a,b)=>b.y-a.y)[0];
+const lowerBound=nextHeadline?nextHeadline.y-8:topY-viewport.height*.88;
+const body=lines.filter(x=>x.y<bottomY-2&&x.y>lowerBound&&x.x>=g.x-24&&x.x<g.x+columnWidth&&x.size<g.size*1.15&&x.text.length>22&&!candidates.includes(x)).sort((a,b)=>b.y-a.y);
+// Keep all detected article lines instead of truncating the passage at 3,000 characters.
+const passage=body.map(x=>x.text).join(' ').replace(/\\s+/g,' ').trim();
 const summary=passage?passage.slice(0,420)+(passage.length>420?'…':''):'Headline detected. Article text could not be reliably isolated; please verify against the source.';
 out.push({page:n,title,cat:classifyETTopic(title),summary,articleNarrative:passage?passage:'The headline was detected, but article text could not be isolated reliably. Please consult the original article text.',sourceText:passage,img:'',imgsource:'',reconstructedText:passage,readingStatus:passage?'Partial text available':'Original page only',summaryStatus:'Extracted passage · not an AI summary',verification:'Unverified candidate — confirm against original PDF',regionLabel:''});}}
 return {pages:doc.numPages,items:out};}
