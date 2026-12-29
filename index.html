@@ -121,39 +121,39 @@ for(const item of row.items){const x=item.transform[4];const gap=lastRight===nul
 flush()}
 return lines.sort((a,b)=>b.y-a.y||a.x-b.x).filter(x=>x.text.length>8)}
 async function classifyETTopic(title){const t=title.toLowerCase();if(/bank|rbi|credit|loan|financ|insurance|nbfc/.test(t))return 'Banking & Finance';if(/market|sensex|nifty|stock|share|invest|ipo|equity/.test(t))return 'Markets & Investing';if(/econom|gdp|inflation|fiscal|tax|policy|government/.test(t))return 'Economy & Policy';if(/company|business|deal|industry|corporate|startup|merger/.test(t))return 'Business';return 'News & Analysis';}
-async function processNewPDF(file,onProgress=()=>{}){
-const lib=await pdfEngine();const buf=await file.arrayBuffer();const doc=await lib.getDocument({data:new Uint8Array(buf)}).promise;const out=[];const seen=new Set();const pageHeadings=[];
-const noise=/ECONOMIC TIMES|WWW\\.|MUMBAI\\s*\\||TUESDAY|WEDNESDAY|THURSDAY|FRIDAY|SATURDAY|SUNDAY|MONDAY|BENNETT, COLEMAN|PAGE \\d+|ADVERTISEMENT|SUBSCRIBE|TO ORDER YOUR/i;
+async function processNewPDF(file,onProgress=()=>{
+}){
+const lib=await pdfEngine();
+const doc=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+const out=[],seen=new Set(),pageHeadings=[];
+const noise=/ECONOMIC TIMES|WWW\.|MUMBAI\s*\||TUESDAY|WEDNESDAY|THURSDAY|FRIDAY|SATURDAY|SUNDAY|MONDAY|BENNETT, COLEMAN|PAGE\s*\d+|ADVERTISEMENT|SUBSCRIBE|TO ORDER YOUR/i;
 for(let n=1;n<=doc.numPages;n++){
 onProgress(n,doc.numPages);
-const page=await doc.getPage(n);const viewport=page.getViewport({scale:1});const tc=await page.getTextContent({includeMarkedContent:false});let lines=normalizeLines(tc.items,viewport.width);
-const raw=tc.items.filter(t=>t.str&&t.str.trim()&&Number.isFinite(t.transform?.[4])&&Number.isFinite(t.transform?.[5])).map(t=>({text:t.str.trim(),x:t.transform[4],y:t.transform[5],size:Math.max(Math.abs(t.height)||0,Math.abs(t.transform[0])||0,Math.abs(t.transform[3])||0,5),width:Math.max(t.width||0,t.str.length*5)}));
-if(!lines.length||!lines.some(x=>x.size>=10&&x.text.length>=10)){
-const rows=[];raw.sort((a,b)=>b.y-a.y||a.x-b.x).forEach(item=>{let row=rows.find(r=>Math.abs(r.y-item.y)<=Math.max(2.2,item.size*.16));if(!row){row={y:item.y,items:[]};rows.push(row)}row.items.push(item)});
-lines=rows.map(row=>{row.items.sort((a,b)=>a.x-b.x);return{text:row.items.map(i=>i.text).join(' ').replace(/\\s+/g,' ').trim(),y:row.y,x:row.items[0]?.x||0,right:row.items[row.items.length-1]?.x||0,size:Math.max(...row.items.map(i=>i.size)),items:row.items}}).filter(x=>x.text.length>5);
-}
-lines=lines.filter(x=>!noise.test(x.text)&&x.y>viewport.height*.035&&x.y<viewport.height*.965);
-const sizes=lines.map(x=>x.size).filter(x=>x>0).sort((a,b)=>a-b);const mid=sizes[Math.floor(sizes.length*.55)]||8;
-let candidates=lines.filter(x=>x.size>=mid*1.18&&x.text.length>=10&&x.text.length<=150&&!noise.test(x.text));
-if(!candidates.length)candidates=lines.filter(x=>x.size>=mid*.85&&x.text.length>=10&&x.text.length<=115&&!/[.!?;:]$/.test(x.text)&&!noise.test(x.text));
-const rawSizes=raw.map(x=>x.size).sort((a,b)=>a-b);const typical=rawSizes[Math.floor(rawSizes.length*.52)]||8;const cutoff=Math.max(typical*1.45,10);
-const rawCandidates=raw.filter(x=>x.size>=cutoff&&x.text.length>=8&&x.text.length<=125&&!/[.!?;:]$/.test(x.text)&&!noise.test(x.text)).map(x=>({...x,right:x.x+x.width}));
-for(const h of rawCandidates)if(!candidates.some(c=>Math.abs(c.y-h.y)<3&&Math.abs(c.x-h.x)<12&&c.text===h.text))candidates.push(h);
+const page=await doc.getPage(n),viewport=page.getViewport({scale:1}),tc=await page.getTextContent({includeMarkedContent:false});
+const items=tc.items.filter(t=>t.str&&t.str.trim()&&Number.isFinite(t.transform?.[4])&&Number.isFinite(t.transform?.[5])).map(t=>({text:t.str.trim(),x:t.transform[4],y:t.transform[5],size:Math.max(Math.abs(t.height)||0,Math.abs(t.transform[0])||0,Math.abs(t.transform[3])||0,5),width:Math.max(t.width||0,t.str.length*5)}));
+const rows=[];
+items.sort((a,b)=>b.y-a.y||a.x-b.x);
+for(const item of items){let row=rows.find(r=>Math.abs(r.y-item.y)<=Math.max(2.5,item.size*.18));if(!row){row={y:item.y,items:[]};rows.push(row)}row.items.push(item);row.size=Math.max(row.size||0,item.size);}
+let lines=rows.map(row=>{row.items.sort((a,b)=>a.x-b.x);let text="",lastRight=null;for(const it of row.items){const gap=lastRight===null?0:it.x-lastRight;text+=(text&&gap>Math.max(3,it.size*.22)?" ":"")+it.text;lastRight=it.x+it.width;}return {text:text.replace(/\s+/g," ").trim(),y:row.y,x:row.items[0]?.x||0,right:row.items[row.items.length-1]?.x||0,size:row.size};}).filter(x=>x.text.length>4&&!noise.test(x.text)&&x.y>viewport.height*.025&&x.y<viewport.height*.975).sort((a,b)=>b.y-a.y||a.x-b.x);
+const sizes=lines.map(x=>x.size).filter(x=>x>0).sort((a,b)=>a-b),mid=sizes[Math.floor(sizes.length*.5)]||8;
+let candidates=lines.filter(x=>x.size>=mid*1.28&&x.text.length>=9&&x.text.length<=155&&!/[.!?;:]$/.test(x.text));
+if(!candidates.length)candidates=lines.filter(x=>x.size>=mid*1.08&&x.text.length>=10&&x.text.length<=130&&!/[.!?]$/.test(x.text));
+if(!candidates.length){const fallback=lines.filter(x=>x.text.length>=22&&x.text.length<=140&&!noise.test(x.text));if(fallback.length)candidates=[fallback[0]];}
 candidates.sort((a,b)=>b.y-a.y||a.x-b.x);
-const groups=[];for(const h of candidates){const near=groups.find(g=>Math.abs(g.x-h.x)<Math.max(28,viewport.width*.045)&&g.lastY-h.y>=-2&&g.lastY-h.y<Math.max(36,h.size*1.8)&&Math.abs(g.size-h.size)<h.size*.55);if(near){near.lines.push(h);near.lastY=h.y;near.size=Math.max(near.size,h.size)}else groups.push({x:h.x,lastY:h.y,size:h.size,lines:[h]});}
 const pageArticles=[];
-for(const g of groups){const title=g.lines.sort((a,b)=>b.y-a.y).map(x=>x.text).join(' ').replace(/\\s+/g,' ').trim();const key=title.toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,75);if(key.length<6||seen.has(key))continue;seen.add(key);
-const topY=Math.max(...g.lines.map(x=>x.y));const bottomY=Math.min(...g.lines.map(x=>x.y));
-const left=g.x;const nextHeadline=candidates.filter(h=>h.y<bottomY-3&&Math.abs(h.x-left)<Math.max(45,viewport.width*.075)).sort((a,b)=>b.y-a.y)[0];
-const lowerBound=nextHeadline?nextHeadline.y-5:Math.max(0,topY-viewport.height*.88);
-const laneWidth=Math.max(130,Math.min(viewport.width*.48,viewport.width*.36));
-const body=lines.filter(x=>x.y<bottomY-2&&x.y>lowerBound&&x.x>=left-22&&x.x<left+laneWidth&&x.size<g.size*1.2&&x.text.length>18&&!candidates.some(h=>Math.abs(h.y-x.y)<2&&h.text===x.text)).sort((a,b)=>b.y-a.y);
-const passage=body.map(x=>x.text).join(' ').replace(/\\s+/g,' ').trim();
-const summary=passage?passage.slice(0,420)+(passage.length>420?'…':''):'Headline found; body text could not be isolated confidently.';
-pageArticles.push({page:n,title,cat:classifyETTopic(title),summary,articleNarrative:passage||'The headline was detected, but article text could not be isolated reliably. Please verify against the source PDF.',sourceText:passage,img:'',imgsource:'',reconstructedText:passage,readingStatus:passage?'Extracted text — verify completeness':'Headline only',summaryStatus:'Extracted passage · not an AI summary',verification:'Unverified extraction — confirm against original PDF',regionLabel:''});
+for(let i=0;i<candidates.length;i++){
+const h=candidates[i],title=h.text,key=title.toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,75);
+if(key.length<6||seen.has(key))continue;seen.add(key);
+const next=candidates.slice(i+1).find(z=>z.y<h.y&&Math.abs(z.x-h.x)<Math.max(55,viewport.width*.32));
+const bottom=next?next.y:Math.max(0,h.y-viewport.height*.72);
+const colWidth=viewport.width*.52;
+const body=lines.filter(x=>x.y<h.y-2&&x.y>bottom&&x.x>=h.x-18&&x.x<h.x+colWidth&&x.text.length>12&&!candidates.some(z=>Math.abs(z.y-x.y)<2&&z.text===x.text)).sort((a,b)=>b.y-a.y);
+let passage=body.map(x=>x.text).join(" ").replace(/\s+/g," ").trim();
+if(!passage){const fallbackBody=lines.filter(x=>x.y<h.y-2&&x.y>bottom&&x.text.length>20&&!candidates.some(z=>Math.abs(z.y-x.y)<2&&z.text===x.text));passage=fallbackBody.map(x=>x.text).join(" ").replace(/\s+/g," ").trim();}
+pageArticles.push({page:n,title,cat:classifyETTopic(title),summary:passage?passage.slice(0,420)+(passage.length>420?"…":""):"Headline detected; article text may require review.",articleNarrative:passage||"Headline detected, but body text could not be isolated confidently. Please compare with the PDF.",sourceText:passage,img:"",imgsource:"",reconstructedText:passage,readingStatus:passage?"Extracted text — verify completeness":"Headline only",summaryStatus:"Extracted passage · not an AI summary",verification:"Unverified extraction — confirm against original PDF",regionLabel:""});
 }
 out.push(...pageArticles);pageHeadings.push({page:n,count:pageArticles.length});
 }
-return {pages:doc.numPages,items:out,pageHeadings};}
-const uploadInput=document.getElementById('file');const extractButton=document.getElementById('extractNews');let selectedPDF=null;uploadInput.onchange=e=>{selectedPDF=e.target.files[0]||null;extractButton.disabled=!selectedPDF;extractButton.textContent='Extract News';if(selectedPDF){const banner=document.querySelector('.et-banner');if(banner)banner.textContent='PDF ready: '+selectedPDF.name+'. Tap Extract News to begin.';}};extractButton.onclick=async()=>{if(!selectedPDF)return;extractButton.disabled=true;extractButton.textContent='Extracting…';const banner=document.querySelector('.et-banner');if(banner)banner.textContent='Extracting news from '+selectedPDF.name+' locally. Please wait…';try{const result=await processNewPDF(selectedPDF,(page,total)=>{if(banner)banner.textContent='Extracting page '+page+' of '+total+'…';});if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(selectedPDF);window.etEmbeddedPdf=url;stories.splice(0,stories.length,...result.items);quality='All';pageFilter='All';cat='All';filters();render();if(banner)banner.textContent='Extraction complete: '+result.pages+' pages processed, '+result.items.length+' headline candidates found. These are unverified candidates; review against the PDF.';document.getElementById('frame').src='';document.getElementById('viewer').style.display='none';extractButton.textContent='Extracted ✓';}catch(err){if(banner)banner.textContent='Extraction failed: '+String(err.message||err)+'. Check the PDF and try again.';extractButton.textContent='Try Extract Again';}finally{extractButton.disabled=false;}};
+return {pages:doc.numPages,items:out,pageHeadings};
+}const uploadInput=document.getElementById('file');const extractButton=document.getElementById('extractNews');let selectedPDF=null;uploadInput.onchange=e=>{selectedPDF=e.target.files[0]||null;extractButton.disabled=!selectedPDF;extractButton.textContent='Extract News';if(selectedPDF){const banner=document.querySelector('.et-banner');if(banner)banner.textContent='PDF ready: '+selectedPDF.name+'. Tap Extract News to begin.';}};extractButton.onclick=async()=>{if(!selectedPDF)return;extractButton.disabled=true;extractButton.textContent='Extracting…';const banner=document.querySelector('.et-banner');if(banner)banner.textContent='Extracting news from '+selectedPDF.name+' locally. Please wait…';try{const result=await processNewPDF(selectedPDF,(page,total)=>{if(banner)banner.textContent='Extracting page '+page+' of '+total+'…';});if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(selectedPDF);window.etEmbeddedPdf=url;stories.splice(0,stories.length,...result.items);quality='All';pageFilter='All';cat='All';filters();render();if(banner)banner.textContent='Extraction complete: '+result.pages+' pages processed, '+result.items.length+' headline candidates found. These are unverified candidates; review against the PDF.';document.getElementById('frame').src='';document.getElementById('viewer').style.display='none';extractButton.textContent='Extracted ✓';}catch(err){if(banner)banner.textContent='Extraction failed: '+String(err.message||err)+'. Check the PDF and try again.';extractButton.textContent='Try Extract Again';}finally{extractButton.disabled=false;}};
 </script></body></html>
