@@ -144,7 +144,7 @@ const nextHeadline=candidates.filter(h=>h.y<bottomY-4&&Math.abs(h.x-g.x)<Math.ma
 const lowerBound=nextHeadline?nextHeadline.y-8:topY-viewport.height*.88;
 const body=lines.filter(x=>x.y<bottomY-2&&x.y>lowerBound&&x.x>=g.x-24&&x.x<g.x+columnWidth&&x.size<g.size*1.15&&x.text.length>22&&!candidates.includes(x)).sort((a,b)=>b.y-a.y);
 // Keep all detected article lines instead of truncating the passage at 3,000 characters.
-const passage=body.map(x=>x.text).join(' ').replace(/\\s+/g,' ').trim();
+const passage=body.map(x=>x.text).join(' ').replace(/\s+/g,' ').trim();
 const summary=passage?passage.slice(0,420)+(passage.length>420?'…':''):'Headline detected. Article text could not be reliably isolated; please verify against the source.';
 out.push({page:n,title,cat:classifyETTopic(title),summary,articleNarrative:passage?passage:'The headline was detected, but article text could not be isolated reliably. Please consult the original article text.',sourceText:passage,img:'',imgsource:'',reconstructedText:passage,readingStatus:passage?'Partial text available':'Original page only',summaryStatus:'Extracted passage · not an AI summary',verification:'Unverified candidate — confirm against original PDF',regionLabel:''});}}
 return {pages:doc.numPages,items:out};}
